@@ -190,3 +190,32 @@ header .actions {
     flex-wrap: wrap;
   }
 }
+
+.note-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 1.55em;
+  align-items: start;
+}
+.note-phrase-picker {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+}
+.note-phrase-picker::before {
+  content: "▾";
+  color: var(--green);
+  pointer-events: none;
+}
+.table-wrap .note-phrase-picker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.note-phrase-picker:focus-within {
+  outline: 2px solid var(--green);
+  outline-offset: -2px;
+}
