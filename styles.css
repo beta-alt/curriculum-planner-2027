@@ -219,3 +219,33 @@ header .actions {
   outline: 2px solid var(--green);
   outline-offset: -2px;
 }
+
+header {
+  height: auto;
+  min-height: 76px;
+  padding-block: 8px;
+}
+.header-actions-panel {
+  min-width: 0;
+  max-width: min(47%, 570px);
+  margin-left: auto;
+}
+.header-actions-panel .actions {
+  justify-content: flex-end;
+  flex-wrap: wrap;
+}
+#drive-latest-status {
+  margin: 4px 0 0;
+  text-align: right;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+#drive-latest-status:empty {
+  display: none;
+}
+@media (max-width: 900px) {
+  .header-actions-panel {
+    flex-basis: 100%;
+    max-width: none;
+  }
+}
