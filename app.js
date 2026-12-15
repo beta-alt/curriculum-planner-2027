@@ -388,7 +388,7 @@ applyCatalog(catalogController.snapshot().records,{updateRows:true});
 refreshCourseIndexes();schools.forEach(s=>$("school").add(new Option(s.name,s.id)));$("school").value=state.schoolId;if(!["entrant-general","entrant-special","entrant-focus"].includes(state.template))state.template=templateForSchool(school());$("template").value=state.template;
 $("school").onchange=e=>{remember();state.schoolId=Number(e.target.value);state.template=templateForSchool(school());$("template").value=state.template;state.customTracks=[...schoolTracks()];migrate(tracks().length);state.columnWidths=[];setup();render()};
 $("template").onchange=e=>{remember();state.template=e.target.value;save()};
-function setup(){const s=school(),threeGrades=activePlan==="three-grades",title=threeGrades?"3개학년 편성표":"교육과정 편제표";if(!["entrant-general","entrant-special","entrant-focus"].includes(state.template))state.template=templateForSchool(s);$("school").value=state.schoolId;$("template").value=state.template;$("school-info").textContent=s.ownership+" · "+s.type;$("hero-school-title").textContent=`2027학년도 ${s.name}`;document.querySelector(".hero h1 em").textContent=title;document.title=`2027학년도 ${s.name} ${title} · 오프라인`;$("tracks").innerHTML=tracks().map((t,i)=>`<span class="track-edit"><input data-track="${i}" value="${t.replaceAll('"','&quot;')}" aria-label="${i+1}번째 과정명"><button data-remove-track="${i}" title="과정 삭제">×</button></span>`).join("")}
+function setup(){const s=school();refreshLatestSubmission(s.name);const threeGrades=activePlan==="three-grades",title=threeGrades?"3개학년 편성표":"교육과정 편제표";if(!["entrant-general","entrant-special","entrant-focus"].includes(state.template))state.template=templateForSchool(s);$("school").value=state.schoolId;$("template").value=state.template;$("school-info").textContent=s.ownership+" · "+s.type;$("hero-school-title").textContent=`2027학년도 ${s.name}`;document.querySelector(".hero h1 em").textContent=title;document.title=`2027학년도 ${s.name} ${title} · 오프라인`;$("tracks").innerHTML=tracks().map((t,i)=>`<span class="track-edit"><input data-track="${i}" value="${t.replaceAll('"','&quot;')}" aria-label="${i+1}번째 과정명"><button data-remove-track="${i}" title="과정 삭제">×</button></span>`).join("")}
 $("tracks").onchange=e=>{if(e.target.dataset.track===undefined)return;remember();state.customTracks=[...tracks()];state.customTracks[Number(e.target.dataset.track)]=e.target.value.trim()||`과정 ${Number(e.target.dataset.track)+1}`;setup();render()};
 $("tracks").onclick=e=>{
   if(e.target.dataset.removeTrack===undefined)return;
@@ -475,6 +475,27 @@ function formatSubmissionTime(date){
   return `${year}년${month}월${day}일 ${hour}:${minute}`;
 }
 
+let latestSubmissionRequest=0, latestSubmissionSchool="";
+async function refreshLatestSubmission(schoolName,force=false){
+  const status=$("drive-latest-status");
+  if(!force&&schoolName===latestSubmissionSchool)return;
+  latestSubmissionSchool=schoolName;
+  const requestId=++latestSubmissionRequest;
+  status.textContent=schoolName+" 최신 제출 파일 확인 중…";
+  try{
+    const year=window.CURRICULUM_DRIVE_CONFIG?.academicYear||2027;
+    const file=await window.CurriculumDrive.latest(year,schoolName);
+    if(requestId!==latestSubmissionRequest)return;
+    status.textContent=file
+      ? "최신 제출 파일 · "+file.name+" · "+formatSubmissionTime(new Date(file.savedAt))
+      : schoolName+" 제출 파일이 없습니다.";
+  }catch(error){
+    if(requestId!==latestSubmissionRequest)return;
+    latestSubmissionSchool="";
+    status.textContent="최신 제출 파일 조회 실패 · "+error.message;
+  }
+}
+
 $("save-btn").onclick=()=>{
   const {name,content}=createWorkFile();
   download(name,content,"application/json");
@@ -487,11 +508,13 @@ $("office-submit-btn").onclick=async()=>{
   button.textContent="제출 중…";
   status.textContent="교육청 제출 중…";
   try{
+    const schoolName=school().name;
     const {name,content}=createWorkFile();
     await window.CurriculumDrive.upload(name,content);
     const message="제출 완료 · "+formatSubmissionTime(new Date());
     status.textContent=message;
     toast(message);
+    if(school().name===schoolName)refreshLatestSubmission(schoolName,true);
   }catch(error){
     status.textContent="제출 실패: "+error.message;
     toast("제출에 실패했습니다. 아래 상태를 확인해 주세요.");
