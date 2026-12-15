@@ -11,7 +11,7 @@ window.exportCurriculumXlsx=async input=>{
   const styleId=(options={})=>{const key=JSON.stringify(options);if(styleMap.has(key))return styleMap.get(key);const id=styles.length;styles.push(options);styleMap.set(key,id);return id};
   const defaultStyle=styleId({});
   
-  const gridBorder="thin",sectionBorder="medium",outerBorder="medium";
+  const gridBorder="thin",sectionBorder="medium",outerBorder="thick";
   const baseStyle={align:"center",border:gridBorder},headerStyle=styleId({...baseStyle,fill:1,bold:true}),trackStyle=styleId({...baseStyle,fill:2,bold:true}),semesterStyle=styleId({...baseStyle,fill:3,bold:true}),bodyStyle=styleId(baseStyle),textStyle=styleId({align:"center",border:gridBorder}),totalStyle=styleId({...baseStyle,fill:4,bold:true}),activitySectionStyle=styleId({...baseStyle,fill:5,bold:true}),activityStyle=styleId({...baseStyle,fill:6,bold:true});
   const outsideBlankStyle=defaultStyle;
   const boundaryStyle=(base,options={})=>styleId({...base,...options});
@@ -29,36 +29,38 @@ window.exportCurriculumXlsx=async input=>{
   
   const headerStart=2;
   const labels=["구분","교과(군)","과목","유형","기본학점","운영학점"];
-  row=pushRow(25);labels.forEach((label,col)=>set(row,col,label,col===5?styleId({...baseStyle,fill:1,bold:true,right:sectionBorder}):headerStyle));labels.forEach((_,col)=>merge(headerStart,col,headerStart+2,col));
-  for(let grade=0;grade<3;grade++){const start=creditStart+grade*model.tracks.length*2,end=start+model.tracks.length*2-1,style=styleId({...baseStyle,fill:1,bold:true,right:sectionBorder});set(row,start,`${grade+1}학년`,style);merge(headerStart,start,headerStart,end)}
-  set(row,gradingCol,"성적처리",styleId({...baseStyle,fill:1,bold:true,left:sectionBorder}));merge(headerStart,gradingCol,headerStart+2,gradingCol);
+  row=pushRow(25);labels.forEach((label,col)=>set(row,col,label,headerStyle));labels.forEach((_,col)=>merge(headerStart,col,headerStart+2,col));
+  for(let grade=0;grade<3;grade++){const start=creditStart+grade*model.tracks.length*2,end=start+model.tracks.length*2-1;set(row,start,`${grade+1}학년`,headerStyle);merge(headerStart,start,headerStart,end)}
+  set(row,gradingCol,"성적처리",headerStyle);merge(headerStart,gradingCol,headerStart+2,gradingCol);
   set(row,noteCol,"비고",headerStyle);merge(headerStart,noteCol,headerStart+2,noteCol);
   row=pushRow(25);
-  for(let grade=0;grade<3;grade++)model.tracks.forEach((track,t)=>{const start=creditStart+grade*model.tracks.length*2+t*2,style=t===model.tracks.length-1?styleId({...baseStyle,fill:2,bold:true,right:sectionBorder}):trackStyle;set(row,start,track,style);merge(headerStart+1,start,headerStart+1,start+1)});
-  row=pushRow(25);for(let col=0;col<model.creditCount;col++){const gradeEnd=(col+1)%(model.tracks.length*2)===0;set(row,creditStart+col,`${col%2+1}학기`,gradeEnd?styleId({...baseStyle,fill:3,bold:true,right:sectionBorder}):semesterStyle)}
+  for(let grade=0;grade<3;grade++)model.tracks.forEach((track,t)=>{const start=creditStart+grade*model.tracks.length*2+t*2;set(row,start,track,trackStyle);merge(headerStart+1,start,headerStart+1,start+1)});
+  row=pushRow(25);for(let col=0;col<model.creditCount;col++){set(row,creditStart+col,`${col%2+1}학기`,semesterStyle)}
 
   const dataStart=rows.length;
+  const sectionDividers=model.rows.map((item,index)=>{
+    const next=model.rows[index+1];
+    return Boolean(next&&(item.section!==next.section||item.group!==next.group));
+  });
   model.rows.forEach((item,index)=>{
-    const top=item.choiceStart?sectionBorder:undefined,bottom=item.choiceEnd?sectionBorder:undefined;
-    const current=pushRow(29),common={align:"center",border:gridBorder,top,bottom};
+    const bottom=sectionDividers[index]?sectionBorder:gridBorder;
+    const current=pushRow(29),common={align:"center",border:gridBorder,bottom};
     set(current,0,item.section,styleId(common));set(current,1,item.group,styleId(common));
     set(current,2,item.courseName,styleId(common));set(current,3,item.type,styleId(common));set(current,4,item.baseCredits,styleId(common));
-    set(current,5,item.operationCredits,styleId({...common,right:sectionBorder}));
+    set(current,5,item.operationCredits,styleId(common));
     
     // [수정] 빈 학기 칸도 동일한 common 스타일(테두리, 그룹선 포함)을 적용하여 생성
     for(let col=0;col<model.creditCount;col++){
-      const gradeEnd=(col+1)%(model.tracks.length*2)===0;
-      set(current,creditStart+col,item.credits[col]??"",styleId({...common,right:gradeEnd?sectionBorder:common.right}));
+      set(current,creditStart+col,item.credits[col]??"",styleId({...common,right:gridBorder}));
     }
     
-    set(current,gradingCol,item.grading,styleId({...common,left:sectionBorder}));set(current,noteCol,item.note,styleId(common));
+    set(current,gradingCol,item.grading,styleId(common));set(current,noteCol,item.note,styleId(common));
   });
   
   model.fieldMerges.forEach(item=>merge(dataStart+item.start,item.col,dataStart+item.end,item.col));
   model.creditMerges.forEach(item=>{
-    const r=dataStart+item.start,c=creditStart+item.column,top=model.rows[item.start]?.choiceStart?sectionBorder:undefined,bottom=model.rows[item.end]?.choiceEnd?sectionBorder:undefined;
-    const gradeEnd=(item.column+1)%(model.tracks.length*2)===0;
-    rows[r].cells[c]={value:item.isPrimary===false?"":`[택${item.pick}]\n${item.totalCredits}`,style:styleId({align:"center",border:gridBorder,top,bottom,right:gradeEnd?sectionBorder:undefined,fillColor:item.color,bold:true,wrap:true})};
+    const r=dataStart+item.start,c=creditStart+item.column,bottom=sectionDividers[item.end]?sectionBorder:gridBorder;
+    rows[r].cells[c]={value:item.isPrimary===false?"":`[택${item.pick}]\n${item.totalCredits}`,style:styleId({align:"center",border:gridBorder,bottom,right:gridBorder,fillColor:item.color,bold:true,wrap:true})};
     merge(r,c,dataStart+item.end,c);
   });
 
@@ -72,24 +74,22 @@ window.exportCurriculumXlsx=async input=>{
   model.activities.forEach((activity,index)=>{
     const current=pushRow(29);
     if(index===0){set(current,0,"창의적 체험활동",activitySectionStyle);merge(activityStart,0,activityStart+2,1)}
-    set(current,2,activity.name,styleId({...baseStyle,fill:6,bold:true,right:sectionBorder}));merge(activityStart+index,2,activityStart+index,5);
+    set(current,2,activity.name,activityStyle);merge(activityStart+index,2,activityStart+index,5);
     
     // [수정] 창체 영역 빈 학기 칸 처리
     for(let col=0;col<model.creditCount;col++){
-      const gradeEnd=(col+1)%(model.tracks.length*2)===0;
-      set(current,creditStart+col,activity.credits[col]??"",gradeEnd?styleId({...baseStyle,fill:6,bold:true,right:sectionBorder}):activityStyle);
+      set(current,creditStart+col,activity.credits[col]??"",activityStyle);
     }
     
-    set(current,gradingCol,"",styleId({...baseStyle,fill:6,bold:true,left:sectionBorder}));set(current,noteCol,"",activityStyle);
+    set(current,gradingCol,"",activityStyle);set(current,noteCol,"",activityStyle);
   });
   
-  row=pushRow(28);set(row,0,"과정별·학기별 이수학점 합계",styleId({...baseStyle,fill:4,bold:true,right:sectionBorder}));merge(rows.length-1,0,rows.length-1,5);
+  row=pushRow(28);set(row,0,"과정별·학기별 이수학점 합계",totalStyle);merge(rows.length-1,0,rows.length-1,5);
   // [수정] 합계 영역 빈 학기 칸 처리
   for(let col=0;col<model.creditCount;col++){
-    const gradeEnd=(col+1)%(model.tracks.length*2)===0;
-    set(row,creditStart+col,model.totals[col]??"",gradeEnd?styleId({...baseStyle,fill:4,bold:true,right:sectionBorder}):totalStyle);
+    set(row,creditStart+col,model.totals[col]??"",totalStyle);
   }
-  set(row,gradingCol,`총 이수학점 ${model.grandTotal??0}`,styleId({...baseStyle,fill:4,bold:true,left:sectionBorder}));
+  set(row,gradingCol,`총 이수학점 ${model.grandTotal??0}`,totalStyle);
   set(row,noteCol,"",totalStyle);
   merge(rows.length-1,gradingCol,rows.length-1,noteCol);
 
@@ -104,8 +104,11 @@ window.exportCurriculumXlsx=async input=>{
       else delete edgeStyle.right;
       if(r===r1)edgeStyle.top=sourceStyle.top||anchorStyle.top||anchorStyle.border;
       else delete edgeStyle.top;
-      if(r===r2)edgeStyle.bottom=sourceStyle.bottom||anchorStyle.bottom||anchorStyle.border;
-      else delete edgeStyle.bottom;
+      if(r===r2){
+        edgeStyle.bottom=r1>=dataStart&&r2<activityStart
+          ? (sectionDividers[r2-dataStart]?sectionBorder:gridBorder)
+          : sourceStyle.bottom||anchorStyle.bottom||anchorStyle.border;
+      }else delete edgeStyle.bottom;
       rows[r].cells[c]={value:r===r1&&c===c1?anchor.value:"",style:styleId(edgeStyle)};
     }
   });
@@ -170,7 +173,7 @@ window.exportCurriculumXlsx=async input=>{
   
   const styleSheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="${uniqueFonts.length}">${uniqueFonts.map(key=>{const f=JSON.parse(key);return`<font>${f.bold?"<b/>":""}<sz val="${f.size||11}"/><name val="Arial"/><family val="2"/></font>`}).join("")}</fonts><fills count="${fills.length+2}"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>${fills.map(color=>`<fill><patternFill patternType="solid"><fgColor rgb="FF${color}"/><bgColor indexed="64"/></patternFill></fill>`).join("")}</fills><borders count="${borderKeys.length}">${borderKeys.map(key=>borderXml(JSON.parse(key))).join("")}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${styles.length}">${styles.map((s,i)=>`<xf numFmtId="0" fontId="${fontIds[i]}" fillId="${s.fillColor?fillId(s.fillColor):s.fill!==undefined?s.fill+2:0}" borderId="${borderIds[i]}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="${s.align||"center"}" vertical="center"${s.wrap?' wrapText="1"':""}/></xf>`).join("")}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const usedRange=`A1:${cellRef(rows.length-1,sheetLastCol)}`;
-  const worksheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1" autoPageBreaks="0"/></sheetPr><dimension ref="${usedRange}"/><sheetViews><sheetView workbookViewId="0" view="normal" showGridLines="0" showRowColHeaders="1" showPageBreaks="0" zoomScale="85"><pane xSplit="6" ySplit="5" topLeftCell="G6" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${sheetRows}</sheetData><mergeCells count="${merges.length}">${merges.map(ref=>`<mergeCell ref="${ref}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1" verticalCentered="0"/><pageMargins left="0.2" right="0.2" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter></worksheet>`;
+  const worksheet=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1" autoPageBreaks="0"/></sheetPr><dimension ref="${usedRange}"/><sheetViews><sheetView workbookViewId="0" view="normal" showGridLines="0" showRowColHeaders="1" zoomScale="85"><pane xSplit="6" ySplit="5" topLeftCell="G6" activePane="bottomRight" state="frozen"/></sheetView></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>${cols}</cols><sheetData>${sheetRows}</sheetData><mergeCells count="${merges.length}">${merges.map(ref=>`<mergeCell ref="${ref}"/>`).join("")}</mergeCells><printOptions horizontalCentered="1" verticalCentered="0"/><pageMargins left="0.2" right="0.2" top="0.35" bottom="0.35" header="0.15" footer="0.15"/><pageSetup paperSize="8" orientation="landscape" fitToWidth="1" fitToHeight="0"/><headerFooter><oddFooter>&amp;C&amp;P / &amp;N</oddFooter></headerFooter></worksheet>`;
   const restorationState={fieldMerges:model.fieldMerges||[],creditMerges:model.creditMerges||[],creditHighlights:model.creditHighlights||[]};
   return{worksheet,styleSheet,restorationState};
   };
