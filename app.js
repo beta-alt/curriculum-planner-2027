@@ -381,6 +381,32 @@ async function importCurriculumXlsx(file){
   return parseSheet(first,embedded?.sheets?.[0]||embedded)
 }
 async function loadWorkFile(file){if(!file)throw new Error("파일을 선택하지 않았습니다");if(/\.xlsx$/i.test(file.name)||file.type.includes("spreadsheetml"))return importCurriculumXlsx(file);const value=JSON.parse(await file.text());if(!value.rows&&!value.plans)throw new Error("올바른 작업 파일이 아닙니다");return value}
+function splitPrintRowSpans(section){
+  let active=new Map();
+  for(const row of section.rows){
+    const cells=[...row.cells],next=new Map();
+    let column=0;
+    const insertContinuations=before=>{
+      while(active.has(column)){
+        const span=active.get(column),cell=span.cell.cloneNode(true);
+        // Repeat labels for context, but print a merged choice credit only once.
+        if(!cell.matches("[data-field-cell],.activity-section"))cell.textContent="";
+        row.insertBefore(cell,before);
+        if(span.remaining>1)next.set(column,{cell:span.cell,remaining:span.remaining-1});
+        column+=cell.colSpan;
+      }
+    };
+    for(const cell of cells){
+      insertContinuations(cell);
+      if(cell.rowSpan>1)next.set(column,{cell,remaining:cell.rowSpan-1});
+      cell.rowSpan=1;
+      column+=cell.colSpan;
+    }
+    insertContinuations(null);
+    active=next;
+  }
+}
+
 function printableTable(){
   const clone=document.querySelector(".table-wrap table").cloneNode(true);
   clone.removeAttribute("style");
@@ -406,9 +432,18 @@ function printableTable(){
     span.textContent=el.tagName==="SELECT"?el.selectedOptions[0]?.textContent||el.value:el.value;
     el.replaceWith(span);
   });
+  for(const body of clone.tBodies)splitPrintRowSpans(body);
+  if(clone.tFoot){
+    splitPrintRowSpans(clone.tFoot);
+    for(const row of [...clone.tFoot.rows]){
+      row.classList.add("print-total-row");
+      clone.tBodies[0].append(row);
+    }
+    clone.tFoot.remove();
+  }
   return clone.outerHTML;
 }
-function exportTablePdf(){const popup=window.open("","_blank");if(!popup)return toast("PDF 창이 차단되었습니다. 팝업을 허용해 주세요");const pageSize=tracks().length>1?"A3 portrait":"A4 portrait",title=esc(`${school().name} 2027 교육과정 편제표`),info=esc(`${$("template").selectedOptions[0]?.textContent||state.template} · ${tracks().join(" · ")}`);popup.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:${pageSize};margin:7mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;color:#17231c;font-family:Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}h1{margin:0;text-align:center;font-size:23px!important;letter-spacing:-.03em}p{margin:4px 0 9px;text-align:center;color:#667068;font-size:10px}table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}tfoot{display:table-row-group}thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}th,td{font-size:12px!important;height:24px;border:0.5pt solid #aab2ab;padding:2px 3px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;line-height:1.25}th{background:#eef1eb;font-weight:700}thead tr:nth-child(2) th{background:#e2e9e3}thead tr:nth-child(3) th{background:#f7f8f5}.course,.type-cell{ text-align:center}.print-value{display:block;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}.merged-editor{display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:30px;font-weight:700}.merged-editor label{display:block}.credit small{display:block;font-size:.78em}.choice-block-start>td,.choice-boundary-top,.credit.merged,.activity-start>td,tbody tr:first-child>td{border-top:0.75pt solid #7c887f}.choice-block-end>td,.choice-boundary-bottom{border-bottom:0.75pt solid #7c887f}.operation-boundary{border-right:0.75pt solid #7c887f!important}.grade-boundary{border-right:0.75pt solid #7c887f!important}.grading-boundary{border-left:0.75pt solid #7c887f!important}.activity-row td{background:#eef4ea}.activity-row .activity-section{background:#dbe9d7;font-weight:700}.activity-row .activity-name{font-weight:700}.activity-row .activity-credit{background:#f5faf2}tfoot tr:last-child td{background:#e7aaa5;font-weight:700}tfoot td{font-weight:700}</style></head><body><h1>${title}</h1><p>${info}</p>${printableTable()}</body></html>`);popup.document.close();popup.onafterprint=()=>popup.close();setTimeout(()=>{popup.focus();popup.print()},350)}
+function exportTablePdf(){const popup=window.open("","_blank");if(!popup)return toast("PDF 창이 차단되었습니다. 팝업을 허용해 주세요");const pageSize=tracks().length>1?"A3 portrait":"A4 portrait",title=esc(`${school().name} 2027 교육과정 편제표`),info=esc(`${$("template").selectedOptions[0]?.textContent||state.template} · ${tracks().join(" · ")}`);popup.document.write(`<!doctype html><html lang="ko"><head><meta charset="utf-8"><title>${title}</title><style>@page{size:${pageSize};margin:7mm}*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}body{margin:0;color:#17231c;font-family:Arial,"Apple SD Gothic Neo","Malgun Gothic",sans-serif}h1{margin:0;text-align:center;font-size:23px!important;letter-spacing:-.03em}p{margin:4px 0 9px;text-align:center;color:#667068;font-size:10px}table{width:100%;max-width:100%;table-layout:fixed;border-collapse:collapse;font-size:12px}thead{display:table-header-group;break-inside:avoid}table,tbody,tr,td{break-inside:auto;page-break-inside:auto}th,td{font-size:12px!important;height:24px;border:0.5pt solid #aab2ab;padding:2px 3px;text-align:center;vertical-align:middle;white-space:normal;overflow-wrap:anywhere;line-height:1.25}th{background:#eef1eb;font-weight:700}thead tr:nth-child(2) th{background:#e2e9e3}thead tr:nth-child(3) th{background:#f7f8f5}.course,.type-cell{ text-align:center}.print-value{display:block;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center}.merged-editor{display:flex;flex-direction:column;justify-content:center;gap:1px;min-height:30px;font-weight:700}.merged-editor label{display:block}.credit small{display:block;font-size:.78em}.choice-block-start>td,.choice-boundary-top,.credit.merged,.activity-start>td,tbody tr:first-child>td{border-top:0.75pt solid #7c887f}.choice-block-end>td,.choice-boundary-bottom{border-bottom:0.75pt solid #7c887f}.operation-boundary{border-right:0.75pt solid #7c887f!important}.grade-boundary{border-right:0.75pt solid #7c887f!important}.grading-boundary{border-left:0.75pt solid #7c887f!important}.activity-row td{background:#eef4ea}.activity-row .activity-section{background:#dbe9d7;font-weight:700}.activity-row .activity-name{font-weight:700}.activity-row .activity-credit{background:#f5faf2}.print-total-row:last-child td{background:#e7aaa5}.print-total-row td{font-weight:700}</style></head><body><h1>${title}</h1><p>${info}</p>${printableTable()}</body></html>`);popup.document.close();popup.onafterprint=()=>popup.close();setTimeout(()=>{popup.focus();popup.print()},350)}
 function download(name,text,type){const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;a.click();URL.revokeObjectURL(a.href)}
 applyCatalog(catalogController.snapshot().records,{updateRows:true});
 refreshCourseIndexes();schools.forEach(s=>$("school").add(new Option(s.name,s.id)));$("school").value=state.schoolId;if(!["entrant-general","entrant-special","entrant-focus"].includes(state.template))state.template=templateForSchool(school());$("template").value=state.template;
