@@ -466,6 +466,14 @@ function createWorkFile(){
   const name=window.CurriculumDrive.filename(academicYear,schoolName,savedAt);
   return {name,content:JSON.stringify(bundle,null,2)};
 }
+function formatSubmissionTime(date){
+  const parts=new Intl.DateTimeFormat("ko-KR",{
+    timeZone:"Asia/Seoul",year:"2-digit",month:"2-digit",day:"2-digit",
+    hour:"2-digit",minute:"2-digit",hourCycle:"h23"
+  }).formatToParts(date);
+  const {year,month,day,hour,minute}=Object.fromEntries(parts.map(({type,value})=>[type,value]));
+  return `${year}년${month}월${day}일 ${hour}:${minute}`;
+}
 
 $("save-btn").onclick=()=>{
   const {name,content}=createWorkFile();
@@ -477,12 +485,13 @@ $("office-submit-btn").onclick=async()=>{
   if(button.disabled)return;
   button.disabled=true;
   button.textContent="제출 중…";
-  status.textContent="교육청 제출용 Google Drive에 업로드 중…";
+  status.textContent="교육청 제출 중…";
   try{
     const {name,content}=createWorkFile();
     await window.CurriculumDrive.upload(name,content);
-    status.textContent="Google Drive 제출 완료: "+name;
-    toast("두 편제표를 Google Drive에 제출했습니다");
+    const message="제출 완료 · "+formatSubmissionTime(new Date());
+    status.textContent=message;
+    toast(message);
   }catch(error){
     status.textContent="제출 실패: "+error.message;
     toast("제출에 실패했습니다. 아래 상태를 확인해 주세요.");
