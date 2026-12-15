@@ -35,8 +35,23 @@ function migrate(count){
   state.activityTracks=count;
 }
 function save(){const value=JSON.stringify({...state,selected:[]});localStorage.setItem(planStorageKey(activePlan),value);if(activePlan==="entrants")localStorage.setItem("curriculum-offline-v1",value);localStorage.setItem("curriculum-active-plan",activePlan);$("save-state").textContent=new Date().toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit"})+" 자동 저장"}
-function renderPlanTabs(){document.body.dataset.plan=activePlan;$("plan-tabs").innerHTML=planTabs.map(tab=>`<button type="button" class="plan-tab ${tab.id===activePlan?'active':''}" data-plan-tab="${tab.id}" aria-selected="${tab.id===activePlan}">${tab.label}</button>`).join("");const heading=document.querySelector(".workspace .title h2");if(heading)heading.textContent=activePlan==="three-grades"?"학년·과정별 편성표":"학년·과정별 편제표"}
-function switchPlan(id){if(id===activePlan||!planTabs.some(tab=>tab.id===id))return;save();activePlan=id;localStorage.setItem("curriculum-active-plan",activePlan);state=createPlanState();const saved=storedPlan(activePlan);if(saved)state={...state,...saved,selected:[],selectionMode:false};insertAfterId=null;undoStack.length=0;setup();migrate(tracks().length);renderPlanTabs();render();toast(`${planTabs.find(tab=>tab.id===id).label}로 전환했습니다`)}
+function renderPlanTabs(){document.body.dataset.plan=activePlan;$("plan-tabs").innerHTML=planTabs.map(tab=>`<button type="button" class="plan-tab ${tab.id===activePlan?'active':''}" data-plan-tab="${tab.id}" aria-selected="${tab.id===activePlan}">${tab.label}</button>`).join("");if(activePlan==="entrants")$("plan-tabs").insertAdjacentHTML("beforeend",'<button type="button" id="copy-to-three-grades-btn">3개학년 편성표로 복사</button>');const heading=document.querySelector(".workspace .title h2");if(heading)heading.textContent=activePlan==="three-grades"?"학년·과정별 편성표":"학년·과정별 편제표"}
+function switchPlan(id,message){if(id===activePlan||!planTabs.some(tab=>tab.id===id))return;save();activePlan=id;localStorage.setItem("curriculum-active-plan",activePlan);state=createPlanState();const saved=storedPlan(activePlan);if(saved)state={...state,...saved,selected:[],selectionMode:false};insertAfterId=null;undoStack.length=0;setup();migrate(tracks().length);renderPlanTabs();render();toast(message||`${planTabs.find(tab=>tab.id===id).label}로 전환했습니다`)}
+function copyEntrantsToThreeGrades(){
+  if(activePlan!=="entrants")return;
+  const destination="three-grades";
+  if(storedPlan(destination)&&!window.confirm("기존 3개학년 편성표를 입학생 편제표 내용으로 덮어쓸까요?"))return;
+
+  try{
+    save();
+    const copy=JSON.stringify({...state,selected:[],selectionMode:false});
+    localStorage.setItem(planStorageKey(destination),copy);
+  }catch(error){
+    toast("복사할 수 없습니다. 브라우저 저장 공간을 확인해 주세요.");
+    return;
+  }
+  switchPlan(destination,"3개학년 편성표에 복사했습니다");
+}
 const courseOf=(name,group)=>{
   const normalized=String(name??"").trim(),matches=courses.filter(c=>c.name===normalized&&c.curriculum==="2022");
   return matches.find(c=>courseGroup(c)===String(group??"").trim())||matches[0];
@@ -317,7 +332,11 @@ $("save-btn").onclick=async()=>{
   finally{button.disabled=false;button.textContent="작업 저장"}
 };
 $("file-input").onchange=async e=>{const file=e.target.files?.[0];try{const imported=await loadWorkFile(file);remember();if(imported.plans){planTabs.forEach(tab=>{const plan=imported.plans[tab.id];if(plan?.rows)localStorage.setItem(planStorageKey(tab.id),JSON.stringify({...plan,selected:[],selectionMode:false}))});activePlan=planTabs.some(tab=>tab.id===imported.activePlan)?imported.activePlan:"entrants";localStorage.setItem("curriculum-active-plan",activePlan);state={...createPlanState(activePlan),...(storedPlan(activePlan)||{}),selected:[],selectionMode:false}}else state={...state,...imported,selected:[],selectionMode:false};insertAfterId=null;undoStack.length=0;setup();migrate(tracks().length);renderPlanTabs();render();toast(imported.plans?"두 편제표 작업을 모두 불러왔습니다":/\.xlsx$/i.test(file.name)?"Excel 편제표를 불러왔습니다":"작업을 불러왔습니다")}catch(error){console.error(error);toast("불러올 수 있는 JSON 또는 Excel 파일이 아닙니다")}finally{e.target.value=""}};
-$("plan-tabs").onclick=e=>{const button=e.target.closest("[data-plan-tab]");if(button)switchPlan(button.dataset.planTab)};
+$("plan-tabs").onclick=e=>{
+  if(e.target.closest("#copy-to-three-grades-btn"))return copyEntrantsToThreeGrades();
+  const button=e.target.closest("[data-plan-tab]");
+  if(button)switchPlan(button.dataset.planTab);
+};
 $("fit-width-btn").onclick=()=>{state.fitColumns=true;render();toast("화면 폭에 맞춰 열 너비를 조절했습니다")};
 const tableWrap=document.querySelector(".table-wrap"),topScroll=$("table-scroll-top");
 topScroll.addEventListener("scroll",()=>{tableWrap.scrollLeft=topScroll.scrollLeft});
