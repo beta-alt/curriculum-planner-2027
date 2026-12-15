@@ -215,16 +215,16 @@ r[el.dataset.field]=el.value;
 if(el.dataset.field==="section"){
   delete r.pendingChoiceSection;
   if(isChoiceSection(el.value))delete r.operationOverride;
-  reorderChoiceRows(r);
+  reorderRows(r);
   if(isChoiceSection(r.section))mergeMatchingField(r,"section");
   mergeMatchingField(r,"group");
 }else{
-  if(isChoiceSection(r.section)&&!r.pendingChoiceSection&&r.group)reorderChoiceRows(r,false);
+  if(!r.pendingChoiceSection&&r.group)reorderRows(r,false);
   mergeMatchingField(r,"group");
 }
 };if(el.dataset.course){const x=state.rows.find(x=>x.id===el.dataset.course);if(el.value&&!coursesForGroup(x.group).some(c=>String(c.name).trim()===el.value)){render();return}x.courseName=el.value;const c=courseOf(el.value,x.group),group=courseGroup(c);if(group)x.group=group;render()}if(el.dataset.override){const x=state.rows.find(x=>x.id===el.dataset.id);if(el.value==="")delete x[el.dataset.override];else x[el.dataset.override]=el.dataset.override==="operationOverride"?Math.max(0,Number(el.value)):el.value;render();return}if(el.dataset.activity){const[ai,col]=el.dataset.activity.split(":");state.activities[Number(ai)].credits[Number(col)]=normalizeCreditInput(el.value);render();return}if(el.dataset.note){state.rows.find(x=>x.id===el.dataset.note).note=el.value;save()}if(el.dataset.mergePick||el.dataset.mergeTotal||el.dataset.mergeColor){const key=el.dataset.mergePick||el.dataset.mergeTotal||el.dataset.mergeColor,[id,col]=key.split(":"),m=state.merges.find(x=>x.startId===id&&x.column===Number(col));if(m){if(el.dataset.mergePick)m.pick=Number(el.value);if(el.dataset.mergeTotal)m.totalCredits=normalizeCreditInput(el.value,99);if(el.dataset.mergeColor){m.color=el.value;if(m.choiceGroupId){state.merges.filter(x=>x.choiceGroupId===m.choiceGroupId).forEach(x=>x.color=el.value);(state.creditHighlights||[]).filter(x=>x.choiceGroupId===m.choiceGroupId).forEach(x=>x.color=el.value)}}render()}return}if(el.dataset.credit){const[id,col]=el.dataset.credit.split(":");state.rows.find(x=>x.id===id).credits[Number(col)]=normalizeCreditInput(el.value);render()}else if(r)render()});$("tbody").addEventListener("click",e=>{const paletteColor=e.target.dataset.paletteColor;if(paletteColor){remember();const[id,col]=e.target.dataset.paletteKey.split(":");const m=state.merges.find(x=>x.startId===id&&x.column===Number(col));if(m){m.color=paletteColor;if(m.choiceGroupId){state.merges.filter(x=>x.choiceGroupId===m.choiceGroupId).forEach(x=>x.color=paletteColor);(state.creditHighlights||[]).filter(x=>x.choiceGroupId===m.choiceGroupId).forEach(x=>x.color=paletteColor)}}render();return}if(e.target.closest(".merge-palette"))return;const del=e.target.dataset.delete;if(del){remember();state.rows=state.rows.filter(r=>r.id!==del);state.merges=state.merges.filter(m=>m.startId!==del&&m.endId!==del);state.creditHighlights=(state.creditHighlights||[]).filter(h=>h.rowId!==del);state.fieldMerges=(state.fieldMerges||[]).filter(m=>m.startId!==del&&m.endId!==del);render();return}const td=e.target.closest("td.credit,td.merge-field");if(td?.classList.contains("credit"))insertAfterId=td.dataset.row;if(!td||(!state.selectionMode&&e.target.closest("input,select,button")))return;if(state.selectionMode)e.preventDefault();const item=td.dataset.fieldCell?{rowId:td.dataset.row,field:td.dataset.fieldCell}:{rowId:td.dataset.row,column:Number(td.dataset.col)},key=td.dataset.fieldCell?fieldKey(item.rowId,item.field):cellKey(item.rowId,item.column),i=state.selected.findIndex(s=>s.field?fieldKey(s.rowId,s.field)===key:cellKey(s.rowId,s.column)===key);if(i>=0)state.selected.splice(i,1);else state.selected.push(item);render()})}
 function bindResize(){$("thead").addEventListener("pointerdown",e=>{const handle=e.target.closest(".resizer");if(!handle)return;e.preventDefault();remember();state.columnWidths=[...$("colgroup").children].map(col=>parseFloat(col.style.width));state.fitColumns=false;const col=Number(handle.dataset.resize),startX=e.clientX,startWidth=state.columnWidths[col];handle.classList.add("dragging");const move=ev=>{state.columnWidths[col]=Math.max(36,Math.min(480,startWidth+ev.clientX-startX));const target=$("colgroup").querySelector(`[data-col="${col}"]`);if(target)target.style.width=state.columnWidths[col]+"px";document.querySelector("table").style.width=state.columnWidths.reduce((a,b)=>a+b,0)+"px"};const up=()=>{syncHorizontalScroll();handle.classList.remove("dragging");document.removeEventListener("pointermove",move);document.removeEventListener("pointerup",up);save()};document.addEventListener("pointermove",move);document.addEventListener("pointerup",up)})}
-function reorderChoiceRows(editedRow,sortSections=true){
+function reorderRows(editedRow,sortSections=true){
   const before=[...state.rows],ids=before.map(row=>row.id);
   const members=range=>{const a=ids.indexOf(range.startId),b=ids.indexOf(range.endId);return a<0||b<a?[]:ids.slice(a,b+1)};
   const ranges=new Map([...(state.merges||[]),...(state.fieldMerges||[])].map(range=>[range,members(range)]));
@@ -234,16 +234,16 @@ function reorderChoiceRows(editedRow,sortSections=true){
     let index=0;
     rows=before.map(row=>isChoiceSection(row.section)?choices[index++]:row);
   }
-  if(editedRow?.group&&isChoiceSection(editedRow.section)&&!editedRow.pendingChoiceSection){
+  if(editedRow?.group&&!editedRow.pendingChoiceSection){
     const matches=row=>row?.section===editedRow.section&&row.group===editedRow.group&&!row.pendingChoiceSection;
     const range=manualFieldMergeAt(editedRow.id,"group");
     const block=(ranges.get(range)||[editedRow.id]).map(id=>before[ids.indexOf(id)]);
     const moving=block.every(matches)&&block.every((row,i)=>rows[rows.indexOf(block[0])+i]===row)?block:[editedRow];
     const start=rows.indexOf(moving[0]),end=start+moving.length-1;
-    if(!matches(rows[start-1])&&!matches(rows[end+1])){
+    if(editedRow.section==="학교지정"||(!matches(rows[start-1])&&!matches(rows[end+1]))){
       const remaining=rows.filter(row=>!moving.includes(row));
       const target=remaining.findLastIndex(matches);
-      if(target>=0){
+      if(target>=0&&target!==start-1){
         remaining.splice(target+1,0,...moving);
         rows=remaining;
       }
@@ -281,7 +281,7 @@ function reorderChoiceRows(editedRow,sortSections=true){
   state.fieldMerges=(state.fieldMerges||[]).filter(intact);
 
   state.selected=[];
-  if(removed.length)toast("선택군 이동으로 분리된 병합을 해제하고 학점 값을 보존했습니다");
+  if(removed.length)toast("행 이동으로 분리된 병합을 해제하고 학점 값을 보존했습니다");
 }
 
 function add(section){
