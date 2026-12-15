@@ -153,6 +153,28 @@ function fieldSpanAt(row,field){
   const ri=typeof row==="number"?row:rowIndex(row),manual=manualFieldMergeAt(ri,field);
   return manual?{start:rowIndex(manual.startId),end:rowIndex(manual.endId)}:{start:ri,end:ri};
 }
+function mergeSchoolSections(){
+  const rows=state.rows,positions=new Map(rows.map((row,index)=>[row.id,index]));
+  const reserved=new Set();
+  const merges=(state.fieldMerges||[]).filter(merge=>{
+    if(merge.field!=="section")return true;
+    const start=positions.get(merge.startId),end=positions.get(merge.endId);
+    if(start===undefined||end===undefined||end<start)return false;
+    const covered=rows.slice(start,end+1);
+    if(covered.every(row=>row.section==="학교지정"))return false;
+    covered.forEach(row=>reserved.add(row.id));
+    return true;
+  });
+  const eligible=row=>row?.section==="학교지정"&&!row.schoolSectionSplit&&!reserved.has(row.id);
+  for(let start=0;start<rows.length;start++){
+    if(!eligible(rows[start]))continue;
+    let end=start;
+    while(eligible(rows[end+1]))end++;
+    if(end>start)merges.push({field:"section",startId:rows[start].id,endId:rows[end].id});
+    start=end;
+  }
+  state.fieldMerges=merges;
+}
 function mergeMatchingField(row,field){
   if(!row[field]||row.section===unassignedChoiceSection)return;
   const matches=item=>item&&item[field]===row[field]&&
@@ -323,7 +345,7 @@ ${esc(r.note||'')}</textarea><label class="note-phrase-picker"><select data-note
 function renderSummary(){const t=totals(),target=Math.max(192,Number(state.targetCredits)||192);state.targetCredits=target;$("target-credits").value=target;$("tfoot").innerHTML=`<tr><td colspan="6">과정별·학기별 이수학점 합계</td>${t.cols.map((x,i)=>`<td class="${(i+1)%(tracks().length*2)===0&&i<t.cols.length-1?"grade-boundary":""}">${x}</td>`).join("")}<td colspan="3">총 이수학점 ${t.grand}</td></tr>`;[...$("tfoot").lastElementChild.children].slice(1,1+t.cols.length).forEach((td,i)=>td.classList.toggle("cf-total-warning",t.cols[i]<28||t.cols[i]>33));$("grand-total").innerHTML=`${t.grand}<small> 학점</small>`;$("progress").style.width=Math.min(100,t.grand/target*100)+"%";$("progress-label").textContent=`${target}학점 대비 ${Math.round(t.grand/target*100)}%`;const empty=state.rows.filter(r=>!r.courseName.trim()).length,names=state.rows.map(r=>r.courseName.trim()).filter(Boolean),dups=[...new Set(names.filter((n,i)=>names.indexOf(n)!==i))];$("checks").innerHTML=`<div class="check ${empty?'warn':''}"><b>${empty?'빈 과목 '+empty+'개':'과목 입력 완료'}</b><span>${empty?'채우거나 삭제하세요':'모든 행에 과목명이 있습니다'}</span></div><div class="check ${dups.length?'warn':''}"><b>${dups.length?'중복 과목 확인':'중복 없음'}</b><span>${dups.join(', ')||'같은 과목이 중복되지 않았습니다'}</span></div>`;$("track-totals").innerHTML=tracks().map((x,i)=>`<div class="track-total"><b>${x}</b><span>${t.byTrack[i]}학점</span></div>`).join("");$("selection-state").textContent=state.selectionMode?(state.selected.length?state.selected.length+"칸 선택됨":"구분·교과(군)·학점 셀을 누르세요"):"선택 모드 꺼짐";$("select-mode-btn").textContent=state.selectionMode?"셀 선택 모드 끄기":"셀 선택 모드 켜기";$("select-mode-btn").classList.toggle("mode-active",state.selectionMode);document.querySelector("table").classList.toggle("selection-mode",state.selectionMode)}
 function renderActivitiesFooter(){const rows=state.activities.map((activity,ai)=>`<tr class="activity-row ${ai===0?'activity-start':''}">${ai===0?`<td rowspan="3" colspan="2" class="activity-section">창의적<br>체험활동</td>`:""}<td colspan="4" class="activity-name operation-boundary">${activity.name}</td>${activity.credits.map((v,col)=>`<td class="credit activity-credit ${(col+1)%(tracks().length*2)===0&&col<activity.credits.length-1?"grade-boundary":""}"><input type="text" inputmode="text" maxlength="12" value="${esc(v??'')}" data-activity="${ai}:${col}" aria-label="${activity.name} 학점"></td>`).join("")}<td colspan="3" class="grading-boundary"></td></tr>`).join("");$("tfoot").insertAdjacentHTML("afterbegin",rows)}
 function renderActivityTotals(){const ts=tracks(),n=ts.length,cols=activityColumns(),head=ts.map(t=>`<th colspan="2">${esc(t)}</th>`).join(""),semesters=ts.map(()=>"<th>1학기</th><th>2학기</th>").join(""),body=[1,2,3].map((grade,g)=>`<tr><th>${grade}학년</th>${ts.flatMap((_,t)=>[0,1].map(s=>`<td>${cols[g*n*2+t*2+s]||0}</td>`)).join("")}</tr>`).join("");$("activity-totals").innerHTML=`<table><thead><tr><th rowspan="2">학년</th>${head}</tr><tr>${semesters}</tr></thead><tbody>${body}</tbody></table>`}
-function render(){clearZeroCredits();state.rows.forEach(r=>{if(r.section==="학생선택")r.section="선택군1";});withPlanReadIndex(()=>{renderHeader();renderRows();markTableSectionDividers($("tbody"));renderSummary();renderActivitiesFooter();renderActivityTotals();renderGroupTotals();renderChoiceGroupTotals()});save()}
+function render(){clearZeroCredits();state.rows.forEach(r=>{if(r.section==="학생선택")r.section="선택군1";});mergeSchoolSections();withPlanReadIndex(()=>{renderHeader();renderRows();markTableSectionDividers($("tbody"));renderSummary();renderActivitiesFooter();renderActivityTotals();renderGroupTotals();renderChoiceGroupTotals()});save()}
 function rememberInsertionRow(event){const row=event.target.closest("tr[data-insert-row]");if(row&&state.rows.some(item=>item.id===row.dataset.insertRow))insertAfterId=row.dataset.insertRow}
 function bind(){$("tfoot").addEventListener("change",e=>{const el=e.target;if(!el.dataset.activity)return;remember();const[ai,col]=el.dataset.activity.split(":");state.activities[Number(ai)].credits[Number(col)]=normalizeCreditInput(el.value);render()});["focusin","pointerdown"].forEach(type=>$("tbody").addEventListener(type,event=>{rememberInsertionRow(event);prepareCourseSelect(event)}));$("tbody").addEventListener("change",e=>{const el=e.target;if(el.dataset.notePhrase)return addNotePhrase(el);const r=state.rows.find(x=>x.id===el.dataset.id),editable=r&&el.dataset.field||el.dataset.course||el.dataset.override||el.dataset.activity||el.dataset.note||el.dataset.mergePick||el.dataset.mergeTotal||el.dataset.mergeColor||el.dataset.credit;if(editable){remember();const editedRowId=el.closest?.("tr[data-insert-row]")?.dataset.insertRow;if(editedRowId)renderedRowMarkup[rowIndex(editedRowId)]=undefined}if(r&&el.dataset.field){
 if(el.dataset.field==="group"){
@@ -334,8 +356,10 @@ r[el.dataset.field]=el.value;
 if(el.dataset.field==="section"){
   if(el.value===unassignedChoiceSection)r.pendingChoiceSection=true;
   else delete r.pendingChoiceSection;
+  delete r.schoolSectionSplit;
   if(isChoiceSection(el.value))delete r.operationOverride;
   reorderRows(r);
+  if(r.section==="학교지정")mergeSchoolSections();
   if(isChoiceSection(r.section))mergeMatchingField(r,"section");
   mergeMatchingField(r,"group");
 }else{
@@ -365,6 +389,18 @@ function reorderRows(editedRow,sortSections=true){
       const target=remaining.findLastIndex(matches);
       if(target>=0&&target!==start-1){
         remaining.splice(target+1,0,...moving);
+        rows=remaining;
+      }
+    }
+  }
+  if(sortSections&&editedRow?.section==="학교지정"){
+    const index=rows.indexOf(editedRow);
+    const isSchool=row=>row?.section==="학교지정";
+    if(!isSchool(rows[index-1])&&!isSchool(rows[index+1])){
+      const remaining=rows.filter(row=>row!==editedRow);
+      const target=remaining.findLastIndex(isSchool);
+      if(target>=0){
+        remaining.splice(target+1,0,editedRow);
         rows=remaining;
       }
     }
@@ -422,7 +458,7 @@ function add(section){
     if(start<index&&index<=end)index=end+1;
   }
   state.rows.splice(index,0,row);
-  if(section==="학교지정")mergeMatchingField(row,"section");
+  if(section==="학교지정")mergeSchoolSections();
   insertAfterId=row.id;
   state.selected=[];
   state.selectionMode=false;
@@ -430,10 +466,10 @@ function add(section){
   const field=section==="학교지정"?"group":"section";
   $("tbody").querySelector(`[data-field="${field}"][data-id="${row.id}"]`)?.focus();
 }
-function merge(){if(state.selected.length<2)return toast("같은 열의 연속 셀을 2개 이상 선택하세요");const fields=[...new Set(state.selected.map(s=>s.field||`credit:${s.column}`))];if(fields.length!==1)return toast("같은 종류의 세로 셀만 선택하세요");const ids=[...new Set(state.selected.flatMap(s=>{if(!s.field)return[rowIndex(s.rowId)];const span=fieldSpanAt(s.rowId,s.field);return Array.from({length:span.end-span.start+1},(_,i)=>span.start+i)}))].sort((a,b)=>a-b);if(ids.some((x,i)=>i&&x!==ids[i-1]+1))return toast("연속된 행만 병합할 수 있습니다");remember();if(state.selected[0].field){const field=state.selected[0].field,value=state.rows[ids[0]][field],m={field,startId:state.rows[ids[0]].id,endId:state.rows[ids.at(-1)].id};ids.forEach(i=>state.rows[i][field]=value);state.fieldMerges=(state.fieldMerges||[]).filter(x=>x.field!==field||rowIndex(x.endId)<ids[0]||rowIndex(x.startId)>ids.at(-1));state.fieldMerges.push(m);state.selected=[];render();return toast(`${field==="section"?"구분":"교과(군)"} 셀을 병합했습니다`)}const column=state.selected[0].column,totalCredits=ids.reduce((sum,i)=>sum+effectiveCredit(i,column),0),m={column,startId:state.rows[ids[0]].id,endId:state.rows[ids.at(-1)].id,pick:1,totalCredits:totalCredits||"",color:"#fff4d8"};state.merges=state.merges.filter(x=>x.column!==m.column||rowIndex(x.endId)<ids[0]||rowIndex(x.startId)>ids.at(-1));state.merges.push(m);ids.slice(1).forEach(i=>state.rows[i].credits[column]="");state.selected=[];render();toast("선택 학점 셀을 병합했습니다")}
-function unmerge(){if(!state.selected.length)return toast("병합된 셀을 선택하세요");remember();let changed=false;const creditKeys=new Set(state.selected.filter(s=>!s.field).map(s=>cellKey(s.rowId,s.column)));state.merges=state.merges.filter(m=>{const a=rowIndex(m.startId),b=rowIndex(m.endId),remove=state.rows.slice(a,b+1).some(r=>creditKeys.has(cellKey(r.id,m.column)));if(remove){state.rows[a].credits[m.column]=m.totalCredits??state.rows[a].credits[m.column]??"";changed=true}return!remove});state.selected.filter(s=>s.field).forEach(s=>{const field=s.field,ri=rowIndex(s.rowId),manual=manualFieldMergeAt(ri,field),span=manual?{start:rowIndex(manual.startId),end:rowIndex(manual.endId)}:fieldSpanAt(ri,field);if(span.end<=span.start)return;if(manual)state.fieldMerges=state.fieldMerges.filter(m=>m!==manual);changed=true});if(!changed){undoStack.pop();return toast("병합된 셀을 선택하세요")}state.selected=[];render();toast("선택한 셀의 병합을 해제했습니다")}
+function merge(){if(state.selected.length<2)return toast("같은 열의 연속 셀을 2개 이상 선택하세요");const fields=[...new Set(state.selected.map(s=>s.field||`credit:${s.column}`))];if(fields.length!==1)return toast("같은 종류의 세로 셀만 선택하세요");const ids=[...new Set(state.selected.flatMap(s=>{if(!s.field)return[rowIndex(s.rowId)];const span=fieldSpanAt(s.rowId,s.field);return Array.from({length:span.end-span.start+1},(_,i)=>span.start+i)}))].sort((a,b)=>a-b);if(ids.some((x,i)=>i&&x!==ids[i-1]+1))return toast("연속된 행만 병합할 수 있습니다");remember();if(state.selected[0].field){const field=state.selected[0].field,value=state.rows[ids[0]][field],m={field,startId:state.rows[ids[0]].id,endId:state.rows[ids.at(-1)].id};ids.forEach(i=>{state.rows[i][field]=value;if(field==="section")delete state.rows[i].schoolSectionSplit});state.fieldMerges=(state.fieldMerges||[]).filter(x=>x.field!==field||rowIndex(x.endId)<ids[0]||rowIndex(x.startId)>ids.at(-1));state.fieldMerges.push(m);state.selected=[];render();return toast(`${field==="section"?"구분":"교과(군)"} 셀을 병합했습니다`)}const column=state.selected[0].column,totalCredits=ids.reduce((sum,i)=>sum+effectiveCredit(i,column),0),m={column,startId:state.rows[ids[0]].id,endId:state.rows[ids.at(-1)].id,pick:1,totalCredits:totalCredits||"",color:"#fff4d8"};state.merges=state.merges.filter(x=>x.column!==m.column||rowIndex(x.endId)<ids[0]||rowIndex(x.startId)>ids.at(-1));state.merges.push(m);ids.slice(1).forEach(i=>state.rows[i].credits[column]="");state.selected=[];render();toast("선택 학점 셀을 병합했습니다")}
+function unmerge(){if(!state.selected.length)return toast("병합된 셀을 선택하세요");remember();let changed=false;const creditKeys=new Set(state.selected.filter(s=>!s.field).map(s=>cellKey(s.rowId,s.column)));state.merges=state.merges.filter(m=>{const a=rowIndex(m.startId),b=rowIndex(m.endId),remove=state.rows.slice(a,b+1).some(r=>creditKeys.has(cellKey(r.id,m.column)));if(remove){state.rows[a].credits[m.column]=m.totalCredits??state.rows[a].credits[m.column]??"";changed=true}return!remove});state.selected.filter(s=>s.field).forEach(s=>{const field=s.field,ri=rowIndex(s.rowId),manual=manualFieldMergeAt(ri,field),span=manual?{start:rowIndex(manual.startId),end:rowIndex(manual.endId)}:fieldSpanAt(ri,field);if(span.end<=span.start)return;if(field==="section"&&state.rows[span.start].section==="학교지정")state.rows.slice(span.start,span.end+1).forEach(row=>{row.schoolSectionSplit=true});if(manual)state.fieldMerges=state.fieldMerges.filter(m=>m!==manual);changed=true});if(!changed){undoStack.pop();return toast("병합된 셀을 선택하세요")}state.selected=[];render();toast("선택한 셀의 병합을 해제했습니다")}
 function excelModel(){const ts=tracks(),n=ts.length,fieldMerges=[];["section","group"].forEach((field,col)=>{for(let ri=0;ri<state.rows.length;ri++){const span=fieldSpanAt(ri,field);if(span.start===ri&&span.end>ri){fieldMerges.push({col,start:span.start,end:span.end});ri=span.end}}});const rows=state.rows.map((r,ri)=>{const c=courseOf(r.courseName,r.group),operation=Math.max(0,...ts.map((_,t)=>{let value=0;for(let grade=0;grade<3;grade++)for(let semester=0;semester<2;semester++)value+=effectiveCredit(ri,grade*n*2+t*2+semester);return value}));return{section:r.section,group:r.group,courseName:r.courseName,type:r.typeOverride??c?.type??"",baseCredits:Number(c?.defaultCredits)||"",operationCredits:r.operationOverride??(isChoiceSection(r.section)||r.section===unassignedChoiceSection?"":operation),credits:r.credits.map((_,col)=>displayCredit(ri,col)),grading:r.gradingOverride??c?.grading??"",note:r.note||"",choiceStart:isChoiceSection(r.section)&&state.rows[ri-1]?.section!==r.section,choiceEnd:isChoiceSection(r.section)&&state.rows[ri+1]?.section!==r.section}});return{schoolName:school().name,templateName:$("template").selectedOptions[0]?.textContent||state.template,tracks:ts,creditCount:ts.length*6,columnWidths:state.columnWidths,rows,activities:state.activities.map(a=>({name:a.name,credits:a.credits.map(v=>v??"")})),totals:totals().cols,grandTotal:totals().grand,fieldMerges,creditMerges:state.merges.map(m=>({column:m.column,start:rowIndex(m.startId),end:rowIndex(m.endId),pick:Number(m.pick)||1,totalCredits:m.totalCredits??"",color:m.color||"#fff4d8",isPrimary:m.isPrimary!==false,choiceGroupId:m.choiceGroupId||"",choiceCount:m.choiceCount||0})).filter(m=>m.start>=0&&m.end>=m.start),creditHighlights:(state.creditHighlights||[]).map(h=>({row:rowIndex(h.rowId),column:h.column,color:h.color||"#fff4d8",choiceGroupId:h.choiceGroupId||"",originalValue:h.originalValue??""})).filter(h=>h.row>=0)}}
-function excelModelFor(planState,planId){const current=state;state=planState;try{const model=withPlanReadIndex(excelModel),option=[...$("template").options].find(item=>item.value===state.template);model.templateName=option?.textContent||state.template;model.titleText=planId==="three-grades"?`${model.schoolName} 2027 3개학년 편성표`:`${model.schoolName} 2027 교육과정 편제표`;return model}finally{state=current}}
+function excelModelFor(planState,planId){const current=state;state=planState;try{mergeSchoolSections();const model=withPlanReadIndex(excelModel),option=[...$("template").options].find(item=>item.value===state.template);model.templateName=option?.textContent||state.template;model.titleText=planId==="three-grades"?`${model.schoolName} 2027 3개학년 편성표`:`${model.schoolName} 2027 교육과정 편제표`;return model}finally{state=current}}
 async function exportExcel(){try{const plans=allPlansSnapshot(),models=planTabs.map(tab=>excelModelFor(plans[tab.id],tab.id)),blob=await window.exportCurriculumXlsx(models),name=`${school().name}_2027_교육과정_편제표.xlsx`,a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast("두 편제표를 시트 2개로 저장했습니다")}catch(error){console.error(error);toast("Excel 파일을 만들지 못했습니다")}}
 const xlsxColIndex=ref=>{const letters=String(ref||"").match(/^[A-Z]+/)?.[0]||"";return[...letters].reduce((n,ch)=>n*26+ch.charCodeAt(0)-64,0)-1};
 const xlsxRange=ref=>{const[a,b]=String(ref||"").split(":"),parse=value=>{const m=String(value).match(/^([A-Z]+)(\d+)$/);return m?{c:xlsxColIndex(m[1]),r:Number(m[2])-1}:null};return{a:parse(a),b:parse(b||a)}};
