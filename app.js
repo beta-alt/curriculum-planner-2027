@@ -435,14 +435,17 @@ setup();migrate(tracks().length);renderPlanTabs();bind();bindResize();render();c
 /* Credit arrow navigation */
 (function () {
   "use strict";
-  const selector = "input[data-credit],input[data-merge-total],input[data-activity]";
+  const selector = 'input[data-credit],input[data-merge-total],input[data-activity],input[data-override="operationOverride"]';
+  const editableCells = selector + ',input[data-override="typeOverride"]';
   function cells(table) {
     const rows = [...table.querySelectorAll("tbody>tr,tfoot>tr.activity-row")];
-    return [...table.querySelectorAll(selector)].filter(input => !input.disabled && !input.readOnly).map(input => {
+    return [...table.querySelectorAll(editableCells)].filter(input => !input.disabled && !input.readOnly).map(input => {
       const td = input.closest("td"), row = rows.indexOf(td.closest("tr"));
       const activity = input.dataset.activity?.split(":");
-      const col = activity ? Number(activity[1]) : Number(td.dataset.col);
-      const key = input.dataset.credit ? "credit:" + input.dataset.credit
+      const override = input.dataset.override;
+      const col = override === "typeOverride" ? -2 : override === "operationOverride" ? -1
+        : activity ? Number(activity[1]) : Number(td.dataset.col);
+      const key = override ? override + ":" + input.dataset.id : input.dataset.credit ? "credit:" + input.dataset.credit
         : input.dataset.mergeTotal ? "merge:" + input.dataset.mergeTotal : "activity:" + input.dataset.activity;
       return { input, key, row, col, span: td.rowSpan || 1 };
     }).filter(cell => cell.row >= 0);
@@ -451,12 +454,13 @@ setup();migrate(tracks().length);renderPlanTabs();bind();bindResize();render();c
     const vertical = key === "ArrowUp" || key === "ArrowDown";
     const step = key === "ArrowUp" || key === "ArrowLeft" ? -1 : 1;
     const maxRow = Math.max(...list.map(cell => cell.row + cell.span - 1));
+    const minCol = Math.min(...list.map(cell => cell.col));
     const maxCol = Math.max(...list.map(cell => cell.col));
     let row = current.row, col = current.col;
     if (key === "ArrowDown") row += current.span;
     else if (key === "ArrowUp") row--;
     else col += step;
-    while (row >= 0 && row <= maxRow && col >= 0 && col <= maxCol) {
+    while (row >= 0 && row <= maxRow && col >= minCol && col <= maxCol) {
       const target = list.find(cell => cell.key !== current.key && cell.col === col && row >= cell.row && row < cell.row + cell.span);
       if (target) return target;
       if (vertical) row += step; else col += step;
@@ -479,7 +483,7 @@ setup();migrate(tracks().length);renderPlanTabs();bind();bindResize();render();c
     const destination = cells(table).find(cell => cell.key === target.key)?.input;
     if (destination) {
       destination.focus({ preventScroll: true });
-      destination.select();
+      if (destination.type !== "number") destination.select();
       destination.scrollIntoView({ block: "nearest", inline: "nearest" });
     }
   }, true);
