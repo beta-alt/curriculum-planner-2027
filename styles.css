@@ -267,4 +267,4 @@ header {
 
 /* Scale 1px strokes so fractional widths survive browser border rounding. */
 .table-wrap table::after {content:"";position:absolute;inset:0 auto auto 0;width:calc(100% / 1.5);height:calc(100% / 1.5);box-sizing:border-box;border:1px solid #7c887f;transform:scale(1.5);transform-origin:top left;pointer-events:none;}
-.table-wrap td.table-section-divider::after {content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:#7c887f;transform:scaleY(1.3);transform-origin:bottom;pointer-events:none;}
+.table-wrap td.table-section-divider::after {content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:#7c887f;transform:scaleY(1.2);transform-origin:bottom;pointer-events:none;}
