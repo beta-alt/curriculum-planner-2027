@@ -154,3 +154,39 @@ main{max-width:1920px;width:100%;min-width:0}
 .wrapped-table-select:has(select:disabled)::after {
   visibility: hidden;
 }
+
+header {
+  justify-content: flex-start;
+  gap: 12px;
+}
+header .brand {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+header .plan-tabs {
+  position: static;
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 4px;
+  border: 0;
+  background: transparent;
+}
+header .plan-tabs button {
+  flex: 0 0 auto;
+  border-radius: 7px;
+  padding: 8px 11px;
+}
+header .actions {
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+@media (max-width: 900px) {
+  header .plan-tabs {
+    flex: 1 1 0;
+  }
+  header .actions {
+    flex-basis: 100%;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+  }
+}
