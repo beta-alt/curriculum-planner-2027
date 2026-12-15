@@ -405,7 +405,7 @@ $("tracks").onclick=e=>{
   state.activityTracks=newCount;state.columnWidths=[];setup();render();toast("과정을 삭제하고 기존 병합을 유지했습니다")
 };
 $("add-track-btn").onclick=()=>{remember();const oldCount=tracks().length;state.customTracks=[...tracks(),`과정 ${oldCount+1}`];migrate(state.customTracks.length);state.columnWidths=[];setup();render();toast("과정을 추가했습니다")};
-$("school-row-btn").onclick=()=>add("학교지정");$("choice-row-btn").onclick=()=>add("선택군1");$("merge-btn").onclick=mergeFlexible;$("unmerge-btn").onclick=unmergeFlexible;$("clear-btn").onclick=()=>{state.selected=[];render()};$("save-btn").onclick=()=>download("2027_편제표_작업.json",JSON.stringify({...state,school:school()},null,2),"application/json");$("load-btn").onclick=()=>$("file-input").click();$("file-input").onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!x.rows)throw 0;remember();state={...state,...x,selected:[],selectionMode:false};$("school").value=state.schoolId;$("template").value=state.template;setup();migrate(tracks().length);render();toast("작업을 불러왔습니다")}catch(x){toast("올바른 작업 파일이 아닙니다")}};$("xlsx-btn").onclick=exportExcel;$("table-pdf-btn").onclick=exportTablePdf
+$("school-row-btn").onclick=()=>add("학교지정");$("choice-row-btn").onclick=()=>add("선택군1");$("merge-btn").onclick=mergeFlexible;$("unmerge-btn").onclick=unmergeFlexible;$("clear-btn").onclick=()=>{state.selected=[];render()};$("load-btn").onclick=()=>$("file-input").click();$("file-input").onchange=async e=>{try{const x=JSON.parse(await e.target.files[0].text());if(!x.rows)throw 0;remember();state={...state,...x,selected:[],selectionMode:false};$("school").value=state.schoolId;$("template").value=state.template;setup();migrate(tracks().length);render();toast("작업을 불러왔습니다")}catch(x){toast("올바른 작업 파일이 아닙니다")}};$("xlsx-btn").onclick=exportExcel;$("table-pdf-btn").onclick=exportTablePdf
 $("file-input").onchange=async e=>{const file=e.target.files?.[0];try{const imported=await loadWorkFile(file);remember();state={...state,...imported,selected:[],selectionMode:false};$("school").value=state.schoolId;$("template").value=state.template;setup();render();toast(/\.xlsx$/i.test(file.name)?"Excel 편제표를 불러왔습니다":"작업을 불러왔습니다")}catch(error){console.error(error);toast("불러올 수 있는 JSON 또는 Excel 파일이 아닙니다")}finally{e.target.value=""}};
 $("width-reset-btn").onclick=()=>{remember();state.columnWidths=[];state.fitColumns=true;render();toast("열 너비를 초기화했습니다")};
 $("auto-width-btn").onclick=()=>{remember();state.fitColumns=false;state.columnWidths=autoColumnWidths();render();toast("입력 내용에 맞게 열 너비를 조절했습니다")};
@@ -459,16 +459,37 @@ function unmergeFlexible(){
   state.creditHighlights=(state.creditHighlights||[]).filter(item=>!groupIds.has(item.choiceGroupId));
   state.selected=[];render();toast("선택군 병합과 색상을 해제했습니다");
 }
-$("save-btn").onclick=async()=>{
-  const button=$("save-btn"),status=$("drive-save-status");
+function createWorkFile(){
   const plans=allPlansSnapshot(),savedAt=new Date(),academicYear=window.CURRICULUM_DRIVE_CONFIG?.academicYear||2027;
-  const bundle={version:2,type:"curriculum-planner-two-tabs",activePlan,plans,academicYear,schoolName:school().name,savedAt:savedAt.toISOString()};
-  const name=window.CurriculumDrive.filename(academicYear,school().name,savedAt),content=JSON.stringify(bundle,null,2);
+  const schoolName=school().name;
+  const bundle={version:2,type:"curriculum-planner-two-tabs",activePlan,plans,academicYear,schoolName,savedAt:savedAt.toISOString()};
+  const name=window.CurriculumDrive.filename(academicYear,schoolName,savedAt);
+  return {name,content:JSON.stringify(bundle,null,2)};
+}
+
+$("save-btn").onclick=()=>{
+  const {name,content}=createWorkFile();
   download(name,content,"application/json");
-  button.disabled=true;button.textContent="Drive 저장 중…";status.textContent="PC 파일 저장 요청 완료 · Google Drive 저장 중…";
-  try{await window.CurriculumDrive.upload(name,content);status.textContent="PC 파일 저장 요청 완료 · Google Drive 저장 완료: "+name;toast("두 편제표 작업을 Google Drive에도 저장했습니다")}
-  catch(error){console.error(error);status.textContent="PC 파일 저장 요청 완료 · "+error.message;toast("Drive 저장을 완료하지 못했습니다. 아래 상태를 확인해 주세요.")}
-  finally{button.disabled=false;button.textContent="작업 저장"}
+  toast("두 편제표 작업 파일을 다운로드했습니다");
+};
+$("office-submit-btn").onclick=async()=>{
+  const button=$("office-submit-btn"),status=$("drive-save-status");
+  if(button.disabled)return;
+  button.disabled=true;
+  button.textContent="제출 중…";
+  status.textContent="교육청 제출용 Google Drive에 업로드 중…";
+  try{
+    const {name,content}=createWorkFile();
+    await window.CurriculumDrive.upload(name,content);
+    status.textContent="Google Drive 제출 완료: "+name;
+    toast("두 편제표를 Google Drive에 제출했습니다");
+  }catch(error){
+    status.textContent="제출 실패: "+error.message;
+    toast("제출에 실패했습니다. 아래 상태를 확인해 주세요.");
+  }finally{
+    button.disabled=false;
+    button.textContent="교육청 제출";
+  }
 };
 $("file-input").onchange=async e=>{const file=e.target.files?.[0];try{const imported=await loadWorkFile(file);remember();if(imported.plans){planTabs.forEach(tab=>{const plan=imported.plans[tab.id];if(plan?.rows)localStorage.setItem(planStorageKey(tab.id),JSON.stringify({...plan,selected:[],selectionMode:false}))});activePlan=planTabs.some(tab=>tab.id===imported.activePlan)?imported.activePlan:"entrants";localStorage.setItem("curriculum-active-plan",activePlan);state={...createPlanState(activePlan),...(storedPlan(activePlan)||{}),selected:[],selectionMode:false}}else state={...state,...imported,selected:[],selectionMode:false};insertAfterId=null;undoStack.length=0;setup();migrate(tracks().length);renderPlanTabs();render();toast(imported.plans?"두 편제표 작업을 모두 불러왔습니다":/\.xlsx$/i.test(file.name)?"Excel 편제표를 불러왔습니다":"작업을 불러왔습니다")}catch(error){console.error(error);toast("불러올 수 있는 JSON 또는 Excel 파일이 아닙니다")}finally{e.target.value=""}};
 $("plan-tabs").onclick=e=>{
